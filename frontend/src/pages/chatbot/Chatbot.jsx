@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import axios from "axios";
+import { server } from "../../main";
 import "./chatbot.css";
 
 const Chatbot = () => {
@@ -7,49 +9,48 @@ const Chatbot = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSendMessage = async () => {
-    if (!inputText.trim()) return;
+    if (!inputText.trim() || isLoading) return;
 
-    const newMessage = { role: "user", content: inputText };
-    setMessages((prevMessages) => [...prevMessages, newMessage]);
+    const prompt = inputText.trim();
+    const updatedMessages = [...messages, { role: "user", content: prompt }];
+    setMessages(updatedMessages);
     setInputText("");
     setIsLoading(true);
 
     try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer sk-or-v1-",
-          "HTTP-Referer": "https://your-site.com",
-          "X-Title": "DiploGuide",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "deepseek/deepseek-chat-v3-0324:free",
-          messages: [{ role: "user", content: inputText }],
-        }),
+      const { data } = await axios.post(`${server}/api/chat`, {
+        messages: updatedMessages.slice(-20).map(({ role, content }) => ({
+          role: role === "bot" ? "assistant" : role,
+          content,
+        })),
+      }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
 
-      const data = await response.json();
-      const botReplyContent = data?.choices?.[0]?.message?.content || "Sorry, I couldn't understand that.";
-      const botReply = { role: "bot", content: botReplyContent };
+      const botReply = { role: "bot", content: data.reply };
 
       setMessages((prevMessages) => [...prevMessages, botReply]);
     } catch (error) {
       console.error("Error fetching API:", error);
-      const botReply = { role: "bot", content: "Oops! Something went wrong. Please try again." };
+      const botReply = { role: "bot", content: error.response?.data?.message || "Oops! Something went wrong. Please try again." };
       setMessages((prevMessages) => [...prevMessages, botReply]);
+    } finally {
+      setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
-  const handleCopy = (text) => {
-    navigator.clipboard.writeText(text);
-    alert("Copied!");
+  const handleCopy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (error) {
+      console.error("Clipboard copy failed", error);
+    }
   };
 
   const handleVoiceInput = () => {
-    const recognition = new window.webkitSpeechRecognition();
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    const recognition = new Recognition();
     recognition.continuous = false;
     recognition.interimResults = false;
     recognition.lang = "en-US";
@@ -60,7 +61,7 @@ const Chatbot = () => {
     };
 
     recognition.onerror = (err) => {
-      alert("Speech recognition error: " + err.error);
+      console.error("Speech recognition error:", err.error);
     };
 
     recognition.start();

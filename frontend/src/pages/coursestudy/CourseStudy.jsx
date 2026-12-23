@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import "./coursestudy.css";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CourseData } from "../../context/CourseContext";
@@ -14,7 +14,7 @@ const CourseStudy = ({ user }) => {
       navigate("/");
     }
     fetchCourse(params.id);
-  }, []);
+  }, [fetchCourse, navigate, params.id, user]);
 
   return (
     <>
@@ -26,7 +26,7 @@ const CourseStudy = ({ user }) => {
               <h2 className="course-title">📘 {course.title}</h2>
               <p className="course-description">📝 {course.description}</p>
               <p className="course-instructor">👨‍🏫 by <strong>{course.createdBy}</strong></p>
-              <p className="course-duration">⏱ Duration: {course.duration} weeks</p>
+              <p className="course-duration">⏱ Duration: {course.duration} hours</p>
               <Link to={`/lectures/${course._id}`} className="lecture-link">
                 🎥 Go to Lectures
               </Link>

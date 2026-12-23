@@ -1,4 +1,3 @@
-import React from "react";
 import { MdDashboard } from "react-icons/md";
 import { IoMdLogOut } from "react-icons/io";
 import { FaUserCircle } from "react-icons/fa";
@@ -12,7 +11,7 @@ const Account = ({ user }) => {
   const navigate = useNavigate();
 
   const logoutHandler = () => {
-    localStorage.clear();
+    localStorage.removeItem("token");
     setUser([]);
     setIsAuth(false);
     toast.success("Logged Out");

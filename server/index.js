@@ -1,29 +1,27 @@
 import express from "express";
-import dotenv from "dotenv";
+import "dotenv/config";
 import { connectDb } from "./database/db.js";
-import Razorpay from "razorpay";
 import cors from "cors";
-
-dotenv.config();
-
-export const instance = new Razorpay({
-  key_id: process.env.Razorpay_Key,
-  key_secret: process.env.Razorpay_Secret,
-});
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 const app = express();
 
 // using middlewares
-app.use(express.json());
-app.use(cors());
-
-const port = process.env.PORT;
+app.use(express.json({ limit: "1mb" }));
+const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5173")
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
+app.use(cors({ origin(origin, callback) {
+  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+  return callback(new Error("Origin is not allowed by CORS"));
+} }));
 
 app.get("/", (req, res) => {
   res.send("Server is working");
 });
 
-app.use("/uploads", express.static("uploads"));
+const uploadsDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), "uploads");
+app.use("/uploads", express.static(uploadsDirectory, { dotfiles: "deny", index: false, maxAge: "1d" }));
 
 // importing routes
 import userRoutes from "./routes/user.js";
@@ -35,10 +33,35 @@ app.use("/api", userRoutes);
 app.use("/api", courseRoutes);
 app.use("/api", adminRoutes);
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // ✅ Disable SSL verification
+app.use((error, req, res, next) => {
+  console.error(error);
+  if (res.headersSent) return next(error);
+  const status = error.status || (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError" ? 400
+    : error.message === "Origin is not allowed by CORS" ? 403
+    : error.name === "MulterError" || error.name === "CastError" ? 400
+    : error.code === 11000 ? 409 : 500);
+  const message = status !== 500 ? error.message : "Internal server error";
+  res.status(status).json({ message });
+});
 
+const port = Number(process.env.PORT || 5000);
 
-app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
-  connectDb();
+app.get("/health", (req, res) => res.status(200).json({ status: "ok" }));
+
+const start = async () => {
+  for (const variable of ["DB", "Jwt_Sec", "Activation_Secret", "Forgot_Secret", "Gmail", "Password", "frontendurl"]) {
+    if (!process.env[variable]) throw new Error(`Missing required environment variable: ${variable}`);
+  }
+  const secrets = [process.env.Jwt_Sec, process.env.Activation_Secret, process.env.Forgot_Secret];
+  if (secrets.some((secret) => secret.length < 32) || new Set(secrets).size !== secrets.length)
+    throw new Error("JWT secrets must be distinct values of at least 32 characters");
+  if (process.env.NODE_ENV === "production" && !process.env.CORS_ORIGINS)
+    throw new Error("CORS_ORIGINS must be configured in production");
+  await connectDb();
+  app.listen(port, "0.0.0.0", () => console.log(`API listening on port ${port}`));
+};
+
+start().catch((error) => {
+  console.error("Failed to start server:", error.message);
+  process.exit(1);
 });

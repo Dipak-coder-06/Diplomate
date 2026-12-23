@@ -1,16 +1,12 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import "./users.css";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import axios from "axios";
 import { server } from "../../main";
 import Layout from "../Utils/Layout";
 import toast from "react-hot-toast";
 
 const AdminUsers = ({ user }) => {
-  const navigate = useNavigate();
-
-  if (user && user.mainrole !== "superadmin") return navigate("/");
-
   const [users, setUsers] = useState([]);
 
   async function fetchUsers() {
@@ -30,6 +26,8 @@ const AdminUsers = ({ user }) => {
     fetchUsers();
   }, []);
 
+  if (user && user.mainrole !== "superadmin") return <Navigate to="/" replace />;
+
   const updateRole = async (id) => {
     if (confirm("⚠️ Are you sure you want to update this user's role?")) {
       try {
@@ -46,7 +44,7 @@ const AdminUsers = ({ user }) => {
         toast.success("✅ " + data.message);
         fetchUsers();
       } catch (error) {
-        toast.error("❌ " + error.response?.data?.message || "Error occurred");
+        toast.error("❌ " + (error.response?.data?.message || "Error occurred"));
       }
     }
   };

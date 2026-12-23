@@ -1,4 +1,3 @@
-import React from "react";
 import "./courseCard.css";
 import { server } from "../../main";
 import { UserData } from "../../context/UserContext";
@@ -24,7 +23,7 @@ const CourseCard = ({ course }) => {
         toast.success(data.message);
         fetchCourses();
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Unable to delete course");
       }
     }
   };
@@ -35,7 +34,7 @@ const CourseCard = ({ course }) => {
 
       <h3 className="course-title">{course.title}</h3>
       <p className="course-info">👨‍🏫 Instructor: {course.createdBy}</p>
-      <p className="course-info">⏳ Duration: {course.duration} weeks</p>
+      <p className="course-info">⏳ Duration: {course.duration} hours</p>
       <p className="course-price">💸 ₹{course.price}</p>
 
       {isAuth ? (

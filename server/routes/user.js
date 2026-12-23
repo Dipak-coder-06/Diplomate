@@ -9,6 +9,7 @@ import {
 } from "../controllers/user.js";
 import { isAuth } from "../middlewares/isAuth.js";
 import { addProgress, getYourProgress } from "../controllers/course.js";
+import { chat } from "../controllers/chatbot.js";
 
 const router = express.Router();
 
@@ -20,5 +21,6 @@ router.post("/user/forgot", forgotPassword);
 router.post("/user/reset", resetPassword);
 router.post("/user/progress", isAuth, addProgress);
 router.get("/user/progress", isAuth, getYourProgress);
+router.post("/chat", isAuth, chat);
 
 export default router;

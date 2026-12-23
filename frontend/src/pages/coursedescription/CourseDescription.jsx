@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import "./coursedescription.css";
 import { useNavigate, useParams } from "react-router-dom";
 import { CourseData } from "../../context/CourseContext";
@@ -18,7 +18,7 @@ const CourseDescription = ({ user }) => {
 
   useEffect(() => {
     fetchCourse(params.id);
-  }, []);
+  }, [fetchCourse, params.id]);
 
   const checkoutHandler = async () => {
     const token = localStorage.getItem("token");
@@ -26,7 +26,7 @@ const CourseDescription = ({ user }) => {
 
     try {
       const {
-        data: { order },
+        data: { order, key },
       } = await axios.post(
         `${server}/api/course/checkout/${params.id}`,
         {},
@@ -34,8 +34,8 @@ const CourseDescription = ({ user }) => {
       );
 
       const options = {
-        key: "rzp_test_arAMeObFiYnfju",
-        amount: order.id,
+        key,
+        amount: order.amount,
         currency: "INR",
         name: "SANGEETA SHARMA",
         description: "Learn with us",
@@ -59,19 +59,24 @@ const CourseDescription = ({ user }) => {
             await fetchCourses();
             await fetchMyCourse();
             toast.success(data.message);
-            navigate(`/payment-success/${razorpay_payment_id}`);
+            navigate(`/payment-success/${params.id}`);
           } catch (error) {
-            toast.error(error.response.data.message);
+            toast.error(error.response?.data?.message || "Payment verification failed");
           }
           setLoading(false);
         },
+        modal: { ondismiss: () => setLoading(false) },
         theme: { color: "#6a11cb" },
       };
 
       const razorpay = new window.Razorpay(options);
+      razorpay.on("payment.failed", (response) => {
+        toast.error(response.error?.description || "Payment failed");
+        setLoading(false);
+      });
       razorpay.open();
     } catch (error) {
-      toast.error("Payment initiation failed");
+      toast.error(error.response?.data?.message || "Payment initiation failed");
       setLoading(false);
     }
   };
@@ -86,7 +91,7 @@ const CourseDescription = ({ user }) => {
           <div className="course-info">
             <h2>📚 {course.title}</h2>
             <p>👨‍🏫 <strong>Instructor:</strong> {course.createdBy}</p>
-            <p>⏳ <strong>Duration:</strong> {course.duration} weeks</p>
+            <p>⏳ <strong>Duration:</strong> {course.duration} hours</p>
           </div>
         </div>
 

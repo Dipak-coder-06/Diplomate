@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./lecture.css";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { server } from "../../main";
 import Loading from "../../components/loading/Loading";
@@ -14,17 +14,17 @@ const Lecture = ({ user }) => {
   const [lecLoading, setLecLoading] = useState(false);
   const [show, setShow] = useState(false);
   const params = useParams();
-  const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [video, setvideo] = useState("");
   const [videoPrev, setVideoPrev] = useState("");
   const [btnLoading, setBtnLoading] = useState(false);
+  const [completed, setCompleted] = useState(0);
+  const [completedLec, setCompletedLec] = useState(0);
+  const [lectLength, setLectLength] = useState(0);
+  const [progress, setProgress] = useState([]);
 
-  if (user && user.role !== "admin" && !user.subscription.includes(params.id))
-    return navigate("/");
-
-  async function fetchLectures() {
+  const fetchLectures = useCallback(async () => {
     try {
       const { data } = await axios.get(`${server}/api/lectures/${params.id}`, {
         headers: {
@@ -37,7 +37,7 @@ const Lecture = ({ user }) => {
       console.log(error);
       setLoading(false);
     }
-  }
+  }, [params.id]);
 
   async function fetchLecture(id) {
     setLecLoading(true);
@@ -57,6 +57,7 @@ const Lecture = ({ user }) => {
 
   const changeVideoHandler = (e) => {
     const file = e.target.files[0];
+    if (!file) return;
     const reader = new FileReader();
 
     reader.readAsDataURL(file);
@@ -96,7 +97,7 @@ const Lecture = ({ user }) => {
       setvideo("");
       setVideoPrev("");
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Unable to add lecture");
       setBtnLoading(false);
     }
   };
@@ -113,17 +114,12 @@ const Lecture = ({ user }) => {
         toast.success(data.message);
         fetchLectures();
       } catch (error) {
-        toast.error(error.response.data.message);
+        toast.error(error.response?.data?.message || "Unable to delete lecture");
       }
     }
   };
 
-  const [completed, setCompleted] = useState("");
-  const [completedLec, setCompletedLec] = useState("");
-  const [lectLength, setLectLength] = useState("");
-  const [progress, setProgress] = useState([]);
-
-  async function fetchProgress() {
+  const fetchProgress = useCallback(async () => {
     try {
       const { data } = await axios.get(
         `${server}/api/user/progress?course=${params.id}`,
@@ -141,7 +137,7 @@ const Lecture = ({ user }) => {
     } catch (error) {
       console.log(error);
     }
-  }
+  }, [params.id]);
 
   const addProgress = async (id) => {
     try {
@@ -164,7 +160,10 @@ const Lecture = ({ user }) => {
   useEffect(() => {
     fetchLectures();
     fetchProgress();
-  }, []);
+  }, [fetchLectures, fetchProgress]);
+
+  if (user && user.role !== "admin" && !user.subscription.includes(params.id))
+    return <Navigate to="/" replace />;
 
   return (
     <div className="lecture-container">

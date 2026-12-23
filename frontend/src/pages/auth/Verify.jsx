@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import "./auth.css";
 import { Link, useNavigate } from "react-router-dom";
 import { UserData } from "../../context/UserContext";
@@ -6,19 +6,16 @@ import ReCAPTCHA from "react-google-recaptcha";
 
 const Verify = () => {
   const [otp, setOtp] = useState("");
-  const [captchaVerified, setCaptchaVerified] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const captchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
   const { btnLoading, verifyOtp } = UserData();
   const navigate = useNavigate();
 
-  const onCaptchaChange = (value) => {
-    console.log("Captcha:", value);
-    setCaptchaVerified(true);
-  };
+  const onCaptchaChange = (value) => setCaptchaToken(value || "");
 
   const submitHandler = async (e) => {
     e.preventDefault();
-    if (!captchaVerified) return;
-    await verifyOtp(Number(otp), navigate);
+    await verifyOtp(otp, navigate, captchaToken);
   };
 
   return (
@@ -27,13 +24,11 @@ const Verify = () => {
         <h2>Verify Account</h2>
         <form onSubmit={submitHandler}>
           <label>Enter OTP</label>
-          <input type="number" value={otp} onChange={(e) => setOtp(e.target.value)} required />
-          <ReCAPTCHA sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" onChange={onCaptchaChange} />
-          {captchaVerified && (
-            <button className="common-btn" disabled={btnLoading}>
-              {btnLoading ? <span className="loader"></span> : "Verify"}
-            </button>
-          )}
+          <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} required />
+          {captchaSiteKey && <ReCAPTCHA sitekey={captchaSiteKey} onChange={onCaptchaChange} />}
+          <button className="common-btn" disabled={btnLoading || (Boolean(captchaSiteKey) && !captchaToken)}>
+            {btnLoading ? <span className="loader"></span> : "Verify"}
+          </button>
         </form>
         <p>Go to <Link to="/login">Login</Link></p>
       </div>

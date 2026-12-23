@@ -1,13 +1,20 @@
 import { User } from "../models/User.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { randomInt } from "node:crypto";
 import sendMail, { sendForgotMail } from "../middlewares/sendMail.js";
 import TryCatch from "../middlewares/TryCatch.js";
 
 export const register = TryCatch(async (req, res) => {
   const { email, name, password } = req.body;
 
-  let user = await User.findOne({ email });
+  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    || typeof name !== "string" || !name.trim() || typeof password !== "string" || password.length < 8)
+    return res.status(400).json({ message: "Name, valid email, and password of at least 8 characters are required" });
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  let user = await User.findOne({ email: normalizedEmail });
 
   if (user)
     return res.status(400).json({
@@ -18,11 +25,11 @@ export const register = TryCatch(async (req, res) => {
 
   user = {
     name,
-    email,
+    email: normalizedEmail,
     password: hashPassword,
   };
 
-  const otp = Math.floor(Math.random() * 1000000);
+  const otp = String(randomInt(100000, 1000000));
 
   const activationToken = jwt.sign(
     {
@@ -49,7 +56,9 @@ export const register = TryCatch(async (req, res) => {
 });
 
 export const verifyUser = TryCatch(async (req, res) => {
-  const { otp, activationToken } = req.body;
+  const { otp, activationToken, captchaToken } = req.body;
+
+  if (!otp || !activationToken) return res.status(400).json({ message: "OTP and activation token are required" });
 
   const verify = jwt.verify(activationToken, process.env.Activation_Secret);
 
@@ -58,10 +67,22 @@ export const verifyUser = TryCatch(async (req, res) => {
       message: "Otp Expired",
     });
 
-  if (verify.otp !== otp)
+  if (verify.otp !== String(otp))
     return res.status(400).json({
       message: "Wrong Otp",
     });
+
+  if (process.env.RECAPTCHA_SECRET) {
+    if (!captchaToken) return res.status(400).json({ message: "Complete the CAPTCHA" });
+    const captchaResponse = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ secret: process.env.RECAPTCHA_SECRET, response: captchaToken }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const captchaResult = await captchaResponse.json();
+    if (!captchaResult.success) return res.status(400).json({ message: "CAPTCHA verification failed" });
+  }
 
   await User.create({
     name: verify.user.name,
@@ -77,7 +98,10 @@ export const verifyUser = TryCatch(async (req, res) => {
 export const loginUser = TryCatch(async (req, res) => {
   const { email, password } = req.body;
 
-  const user = await User.findOne({ email });
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password)
+    return res.status(400).json({ message: "Email and password are required" });
+
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
 
   if (!user)
     return res.status(400).json({
@@ -98,12 +122,12 @@ export const loginUser = TryCatch(async (req, res) => {
   res.json({
     message: `Welcome back ${user.name}`,
     token,
-    user,
+    user: { _id: user._id, name: user.name, email: user.email, role: user.role, mainrole: user.mainrole, subscription: user.subscription },
   });
 });
 
 export const myProfile = TryCatch(async (req, res) => {
-  const user = await User.findById(req.user._id);
+  const user = await User.findById(req.user._id).select("-password -resetPasswordExpire");
 
   res.json({ user });
 });
@@ -111,14 +135,16 @@ export const myProfile = TryCatch(async (req, res) => {
 export const forgotPassword = TryCatch(async (req, res) => {
   const { email } = req.body;
 
-  const user = await User.findOne({ email });
+  if (typeof email !== "string" || !email.trim()) return res.status(400).json({ message: "Email is required" });
+
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
 
   if (!user)
     return res.status(404).json({
       message: "No User with this email",
     });
 
-  const token = jwt.sign({ email }, process.env.Forgot_Secret);
+  const token = jwt.sign({ email: user.email }, process.env.Forgot_Secret, { expiresIn: "5m" });
 
   const data = { email, token };
 
@@ -134,6 +160,9 @@ export const forgotPassword = TryCatch(async (req, res) => {
 });
 
 export const resetPassword = TryCatch(async (req, res) => {
+  if (!req.query.token || typeof req.body.password !== "string" || req.body.password.length < 8)
+    return res.status(400).json({ message: "A valid reset token and password of at least 8 characters are required" });
+
   const decodedData = jwt.verify(req.query.token, process.env.Forgot_Secret);
 
   const user = await User.findOne({ email: decodedData.email });
@@ -143,7 +172,7 @@ export const resetPassword = TryCatch(async (req, res) => {
       message: "No user with this email",
     });
 
-  if (user.resetPasswordExpire === null)
+  if (!user.resetPasswordExpire)
     return res.status(400).json({
       message: "Token Expired",
     });

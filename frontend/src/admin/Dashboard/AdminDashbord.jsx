@@ -1,15 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
 import Layout from "../Utils/Layout";
 import axios from "axios";
 import { server } from "../../main";
 import "./dashboard.css";
 
 const AdminDashboard = ({ user }) => {
-  const navigate = useNavigate();
-
-  if (user && user.role !== "admin") return navigate("/");
-
   const [stats, setStats] = useState({});
 
   async function fetchStats() {
@@ -30,6 +26,8 @@ const AdminDashboard = ({ user }) => {
     fetchStats();
   }, []);
 
+  if (user && user.role !== "admin") return <Navigate to="/" replace />;
+
   return (
     <Layout>
       <div className="main-content">
@@ -37,7 +35,7 @@ const AdminDashboard = ({ user }) => {
         <div className="dashboard-grid">
           <div className="box">
             <p>📚 Total Courses</p>
-            <p>{stats.totalCoures || 0}</p>
+            <p>{stats.totalCourses || 0}</p>
           </div>
           <div className="box">
             <p>🎥 Total Lectures</p>

@@ -1,22 +1,32 @@
 import TryCatch from "../middlewares/TryCatch.js";
 import { Courses } from "../models/Courses.js";
 import { Lecture } from "../models/Lecture.js";
-import { rm } from "fs";
-import { promisify } from "util";
-import fs from "fs";
+import { rm } from "node:fs/promises";
 import { User } from "../models/User.js";
+import { Progress } from "../models/Progress.js";
+import { Payment } from "../models/Payment.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const uploadsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../uploads");
+const uploadPath = (file) => file && `uploads/${path.basename(file.path)}`;
+const storedFilePath = (storedPath) => path.join(uploadsDirectory, path.basename(storedPath));
 
 export const createCourse = TryCatch(async (req, res) => {
   const { title, description, category, createdBy, duration, price } = req.body;
 
   const image = req.file;
+  if (!image || !title?.trim() || !description?.trim() || !category?.trim() || !createdBy?.trim())
+    return res.status(400).json({ message: "Course details and a thumbnail are required" });
+  if (!Number.isFinite(Number(price)) || Number(price) <= 0 || !Number.isFinite(Number(duration)) || Number(duration) <= 0)
+    return res.status(400).json({ message: "Price and duration must be positive numbers" });
 
   await Courses.create({
     title,
     description,
     category,
     createdBy,
-    image: image?.path,
+    image: uploadPath(image),
     duration,
     price,
   });
@@ -37,11 +47,13 @@ export const addLectures = TryCatch(async (req, res) => {
   const { title, description } = req.body;
 
   const file = req.file;
+  if (!file || !title?.trim() || !description?.trim())
+    return res.status(400).json({ message: "Lecture details and a video are required" });
 
   const lecture = await Lecture.create({
     title,
     description,
-    video: file?.path,
+    video: uploadPath(file),
     course: course._id,
   });
 
@@ -53,39 +65,31 @@ export const addLectures = TryCatch(async (req, res) => {
 
 export const deleteLecture = TryCatch(async (req, res) => {
   const lecture = await Lecture.findById(req.params.id);
-
-  rm(lecture.video, () => {
-    console.log("Video deleted");
-  });
+  if (!lecture) return res.status(404).json({ message: "Lecture not found" });
 
   await lecture.deleteOne();
+  await Progress.updateMany({}, { $pull: { completedLectures: lecture._id } });
+  if (lecture.video) await rm(storedFilePath(lecture.video), { force: true });
 
   res.json({ message: "Lecture Deleted" });
 });
 
-const unlinkAsync = promisify(fs.unlink);
-
 export const deleteCourse = TryCatch(async (req, res) => {
   const course = await Courses.findById(req.params.id);
+  if (!course) return res.status(404).json({ message: "Course not found" });
 
   const lectures = await Lecture.find({ course: course._id });
 
-  await Promise.all(
-    lectures.map(async (lecture) => {
-      await unlinkAsync(lecture.video);
-      console.log("video deleted");
-    })
-  );
-
-  rm(course.image, () => {
-    console.log("image deleted");
-  });
+  await Promise.all(lectures.map((lecture) => lecture.video && rm(storedFilePath(lecture.video), { force: true })));
+  if (course.image) await rm(storedFilePath(course.image), { force: true });
 
   await Lecture.find({ course: req.params.id }).deleteMany();
 
   await course.deleteOne();
 
   await User.updateMany({}, { $pull: { subscription: req.params.id } });
+  await Progress.deleteMany({ course: course._id });
+  await Payment.deleteMany({ course: course._id, status: "created" });
 
   res.json({
     message: "Course Deleted",
@@ -93,12 +97,14 @@ export const deleteCourse = TryCatch(async (req, res) => {
 });
 
 export const getAllStats = TryCatch(async (req, res) => {
-  const totalCoures = (await Courses.find()).length;
-  const totalLectures = (await Lecture.find()).length;
-  const totalUsers = (await User.find()).length;
+  const [totalCourses, totalLectures, totalUsers] = await Promise.all([
+    Courses.countDocuments(),
+    Lecture.countDocuments(),
+    User.countDocuments(),
+  ]);
 
   const stats = {
-    totalCoures,
+    totalCourses,
     totalLectures,
     totalUsers,
   };
@@ -122,6 +128,8 @@ export const updateRole = TryCatch(async (req, res) => {
       message: "This endpoint is assign to superadmin",
     });
   const user = await User.findById(req.params.id);
+  if (!user) return res.status(404).json({ message: "User not found" });
+  if (user._id.equals(req.user._id)) return res.status(400).json({ message: "You cannot change your own role" });
 
   if (user.role === "user") {
     user.role = "admin";
@@ -140,4 +148,5 @@ export const updateRole = TryCatch(async (req, res) => {
       message: "Role updated",
     });
   }
+  return res.status(400).json({ message: "User role cannot be changed" });
 });

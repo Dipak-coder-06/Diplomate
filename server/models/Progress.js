@@ -22,4 +22,6 @@ const schema = new mongoose.Schema(
   }
 );
 
+schema.index({ user: 1, course: 1 }, { unique: true });
+
 export const Progress = mongoose.model("Progress", schema);

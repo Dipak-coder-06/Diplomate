@@ -1,4 +1,3 @@
-import React from "react";
 import "./App.css";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Home from "./pages/home/Home";
@@ -94,6 +93,7 @@ const App = () => {
               path="/chatbot"
               element={isAuth ? <Chatbot /> : <Login />} // Chatbot route added
             />
+            <Route path="*" element={<main className="not-found"><h1>Page not found</h1></main>} />
           </Routes>
           <Footer />
         </BrowserRouter>

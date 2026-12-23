@@ -29,7 +29,7 @@ export const UserContextProvider = ({ children }) => {
     } catch (error) {
       setBtnLoading(false);
       setIsAuth(false);
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Unable to log in");
     }
   }
 
@@ -48,25 +48,26 @@ export const UserContextProvider = ({ children }) => {
       navigate("/verify");
     } catch (error) {
       setBtnLoading(false);
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Unable to register");
     }
   }
 
-  async function verifyOtp(otp, navigate) {
+  async function verifyOtp(otp, navigate, captchaToken) {
     setBtnLoading(true);
     const activationToken = localStorage.getItem("activationToken");
     try {
       const { data } = await axios.post(`${server}/api/user/verify`, {
         otp,
         activationToken,
+        captchaToken,
       });
 
       toast.success(data.message);
       navigate("/login");
-      localStorage.clear();
+      localStorage.removeItem("activationToken");
       setBtnLoading(false);
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(error.response?.data?.message || "Unable to verify account");
       setBtnLoading(false);
     }
   }
@@ -83,7 +84,9 @@ export const UserContextProvider = ({ children }) => {
       setUser(data.user);
       setLoading(false);
     } catch (error) {
-      console.log(error);
+      setIsAuth(false);
+      setUser([]);
+      if (localStorage.getItem("token")) localStorage.removeItem("token");
       setLoading(false);
     }
   }

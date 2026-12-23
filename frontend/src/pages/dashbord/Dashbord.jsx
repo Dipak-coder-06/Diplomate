@@ -1,4 +1,3 @@
-import React from "react";
 import "./dashbord.css";
 import { CourseData } from "../../context/CourseContext";
 import CourseCard from "../../components/coursecard/CourseCard";

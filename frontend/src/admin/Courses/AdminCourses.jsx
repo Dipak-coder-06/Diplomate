@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import Layout from "../Utils/Layout";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { CourseData } from "../../context/CourseContext";
 import CourseCard from "../../components/coursecard/CourseCard";
 import "./admincourses.css";
@@ -17,10 +17,6 @@ const categories = [
 ];
 
 const AdminCourses = ({ user }) => {
-  const navigate = useNavigate();
-
-  if (user && user.role !== "admin") return navigate("/");
-
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -33,6 +29,7 @@ const AdminCourses = ({ user }) => {
 
   const changeImageHandler = (e) => {
     const file = e.target.files[0];
+    if (!file) return;
     const reader = new FileReader();
 
     reader.readAsDataURL(file);
@@ -44,6 +41,7 @@ const AdminCourses = ({ user }) => {
   };
 
   const { courses, fetchCourses } = CourseData();
+  if (user && user.role !== "admin") return <Navigate to="/" replace />;
 
   const submitHandler = async (e) => {
     e.preventDefault();
