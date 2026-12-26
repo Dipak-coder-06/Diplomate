@@ -4,6 +4,7 @@ import {
   getSingleCourse,
   fetchLectures,
   fetchLecture,
+  fetchLectureMedia,
   getMyCourses,
   checkout,
   paymentVerification,
@@ -16,6 +17,7 @@ router.get("/course/all", getAllCourses);
 router.get("/course/:id", getSingleCourse);
 router.get("/lectures/:id", isAuth, fetchLectures);
 router.get("/lecture/:id", isAuth, fetchLecture);
+router.get("/lecture/:id/media", fetchLectureMedia);
 router.get("/mycourse", isAuth, getMyCourses);
 router.post("/course/checkout/:id", isAuth, checkout);
 router.post("/verification/:id", isAuth, paymentVerification);

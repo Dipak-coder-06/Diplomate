@@ -113,7 +113,7 @@ Use [server/.env.example](server/.env.example) as a starting point. Never commit
     # Optional. Set with RECAPTCHA_SECRET on the server.
     VITE_RECAPTCHA_SITE_KEY=
 
-For deployment, set VITE_API_URL to the public API origin **before building**; Vite embeds it into the generated frontend. Set server CORS_ORIGINS and frontendurl to the public frontend origin.
+The frontend uses same-origin API requests by default. Vite proxies `/api` and `/uploads` to `http://localhost:5000` during local development. If the frontend and API use separate public origins, set `VITE_API_URL` to the API origin before building; set server `CORS_ORIGINS` and `frontendurl` to the public frontend origin.
 
 ## 🛠 Useful commands
 
@@ -126,16 +126,46 @@ For deployment, set VITE_API_URL to the public API origin **before building**; V
 | server | npm run dev | Start API with Nodemon |
 | server | npm start | Start API process |
 
-## 🌍 Deploy
+## 🌍 Deploy to AWS
 
-1. **Build the frontend:** from frontend, run npm ci && npm run build; publish frontend/dist through a static host.
-2. **Deploy the API:** from server, run npm ci --omit=dev && npm start with production environment variables.
-3. **Set frontend routing:** configure the static host to serve index.html for React routes such as /courses and /account.
-4. **Set origins:** set server frontendurl and CORS_ORIGINS to the exact HTTPS frontend origin(s). Set frontend VITE_API_URL to the HTTPS API origin.
-5. **Use managed services:** restrict MongoDB network access, enable backups, and use production SMTP and payment credentials.
-6. **Check health:** configure the host to probe GET /health.
+For the full console walkthrough, see [deployment.md](deployment.md). It includes a low-cost EC2 path and Free Tier eligibility notes.
 
-> **Uploads:** the current API stores files on local disk in server/uploads. Use a persistent volume for a single instance, or move uploads to object storage before scaling to ephemeral or multiple API instances.
+The repository includes a Docker Compose deployment for one EC2 instance. Nginx serves the Vite build, forwards `/api` and `/uploads` to Express, and falls back to `index.html` for React routes. This keeps the frontend and API on one origin. Course files persist in a host directory that should be on EBS. MongoDB remains a managed external service such as MongoDB Atlas.
+
+### 1. Prepare AWS services
+
+- Launch an Ubuntu 24.04 or Amazon Linux 2023 EC2 instance with Docker Engine and the Docker Compose plugin installed. Allow inbound HTTP from the internet only through an Application Load Balancer (ALB); allow SSH only from your administration IP. Do not expose port 5000.
+- Attach and mount an EBS volume at `/srv/diplomate/uploads`, and make it writable by the Docker container (UID 1000). Keep this mount across instance replacement and take EBS snapshots. A local instance-store disk is not persistent.
+- Create an ALB with an HTTPS listener and an ACM certificate for your domain. Forward to the instance on port 80, and set its health check path to `/health`. Point the domain at the ALB.
+- Configure MongoDB Atlas network access for the EC2 outbound address or VPC egress path. Use a least-privilege database user and enable Atlas backups.
+
+### 2. Configure the app
+
+From the repository root, create a root `.env` (Compose settings) and `server/.env` (API secrets):
+
+    cp .env.example .env
+    cp server/.env.example server/.env
+
+Replace the example values in `server/.env` with production values. Set `DB` to the Atlas connection string, `frontendurl` and `CORS_ORIGINS` to the exact HTTPS origin, and generate three distinct JWT secrets of at least 32 characters. Use production SMTP and live Razorpay credentials as needed. Keep both `.env` files out of source control.
+
+`frontendurl` and `CORS_ORIGINS` are also set by Compose from `PUBLIC_ORIGIN`, so that root setting is authoritative at runtime. Browser API requests use the same origin by default; no frontend API URL build setting is needed.
+
+### 3. Deploy
+
+On the EC2 instance, clone or copy this repository and run:
+
+    docker compose up -d --build
+    docker compose ps
+    docker compose logs -f api
+
+Check `https://learn.example.com/health`, then verify a deep link such as `/courses` loads and the browser can call `/api`. Rebuild after code changes with `docker compose up -d --build`.
+
+### Operations and limits
+
+- Keep the EBS upload mount and back it up; losing it removes course thumbnails and videos even if MongoDB is intact. The current model stores upload paths in MongoDB and files on the mounted disk.
+- This one-instance deployment is suitable for a small installation. It does not provide multi-instance availability. Moving to ECS/App Runner or multiple instances requires shared object storage for uploads and an accompanying change to the upload/delete code.
+- Store production secrets on the instance with restricted file permissions or migrate them to AWS Secrets Manager and inject them at runtime. Do not put secrets in the image, Compose file, or frontend build variables.
+- Keep the EC2 security group private behind the ALB where possible. The ALB performs HTTPS termination; the Compose web container listens on port 80 internally.
 
 ## 🗺 API map
 

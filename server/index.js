@@ -21,7 +21,16 @@ app.get("/", (req, res) => {
 });
 
 const uploadsDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), "uploads");
-app.use("/uploads", express.static(uploadsDirectory, { dotfiles: "deny", index: false, maxAge: "1d" }));
+app.use("/uploads", (req, res, next) => {
+  let requestPath;
+  try {
+    requestPath = decodeURIComponent(req.path);
+  } catch {
+    return res.status(400).end();
+  }
+  if (/\.(mp4|webm)$/i.test(requestPath)) return res.sendStatus(404);
+  next();
+}, express.static(uploadsDirectory, { dotfiles: "deny", index: false, maxAge: "1d" }));
 
 // importing routes
 import userRoutes from "./routes/user.js";

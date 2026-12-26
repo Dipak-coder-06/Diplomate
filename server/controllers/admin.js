@@ -11,25 +11,37 @@ import { fileURLToPath } from "node:url";
 const uploadsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../uploads");
 const uploadPath = (file) => file && `uploads/${path.basename(file.path)}`;
 const storedFilePath = (storedPath) => path.join(uploadsDirectory, path.basename(storedPath));
+const discardUpload = (file) => file?.path && rm(storedFilePath(file.path), { force: true });
+
+const validText = (value) => typeof value === "string" && Boolean(value.trim());
 
 export const createCourse = TryCatch(async (req, res) => {
   const { title, description, category, createdBy, duration, price } = req.body;
 
   const image = req.file;
-  if (!image || !title?.trim() || !description?.trim() || !category?.trim() || !createdBy?.trim())
+  if (!image || !validText(title) || !validText(description) || !validText(category) || !validText(createdBy)) {
+    await discardUpload(image);
     return res.status(400).json({ message: "Course details and a thumbnail are required" });
-  if (!Number.isFinite(Number(price)) || Number(price) <= 0 || !Number.isFinite(Number(duration)) || Number(duration) <= 0)
+  }
+  if (!Number.isFinite(Number(price)) || Number(price) <= 0 || !Number.isFinite(Number(duration)) || Number(duration) <= 0) {
+    await discardUpload(image);
     return res.status(400).json({ message: "Price and duration must be positive numbers" });
+  }
 
-  await Courses.create({
-    title,
-    description,
-    category,
-    createdBy,
-    image: uploadPath(image),
-    duration,
-    price,
-  });
+  try {
+    await Courses.create({
+      title: title.trim(),
+      description: description.trim(),
+      category: category.trim(),
+      createdBy: createdBy.trim(),
+      image: uploadPath(image),
+      duration: Number(duration),
+      price: Number(price),
+    });
+  } catch (error) {
+    await discardUpload(image);
+    throw error;
+  }
 
   res.status(201).json({
     message: "Course Created Successfully",
@@ -39,23 +51,33 @@ export const createCourse = TryCatch(async (req, res) => {
 export const addLectures = TryCatch(async (req, res) => {
   const course = await Courses.findById(req.params.id);
 
-  if (!course)
+  if (!course) {
+    await discardUpload(req.file);
     return res.status(404).json({
       message: "No Course with this id",
     });
+  }
 
   const { title, description } = req.body;
 
   const file = req.file;
-  if (!file || !title?.trim() || !description?.trim())
+  if (!file || !validText(title) || !validText(description)) {
+    await discardUpload(file);
     return res.status(400).json({ message: "Lecture details and a video are required" });
+  }
 
-  const lecture = await Lecture.create({
-    title,
-    description,
-    video: uploadPath(file),
-    course: course._id,
-  });
+  let lecture;
+  try {
+    lecture = await Lecture.create({
+      title: title.trim(),
+      description: description.trim(),
+      video: uploadPath(file),
+      course: course._id,
+    });
+  } catch (error) {
+    await discardUpload(file);
+    throw error;
+  }
 
   res.status(201).json({
     message: "Lecture Added",

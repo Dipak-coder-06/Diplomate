@@ -6,6 +6,19 @@ import { User } from "../models/User.js";
 import crypto from "crypto";
 import { Payment } from "../models/Payment.js";
 import { Progress } from "../models/Progress.js";
+import jwt from "jsonwebtoken";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const uploadsDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../uploads");
+const signedVideoUrl = (lecture, userId) => {
+  const token = jwt.sign(
+    { purpose: "lecture-media", lectureId: lecture._id.toString(), userId: userId.toString() },
+    process.env.Jwt_Sec,
+    { expiresIn: "10m" }
+  );
+  return `api/lecture/${lecture._id}/media?token=${encodeURIComponent(token)}`;
+};
 
 export const getAllCourses = TryCatch(async (req, res) => {
   const courses = await Courses.find();
@@ -29,16 +42,18 @@ export const fetchLectures = TryCatch(async (req, res) => {
   const user = await User.findById(req.user._id);
   if (!user) return res.status(401).json({ message: "Account not found" });
 
-  if (user.role === "admin") {
-    return res.json({ lectures });
-  }
-
-  if (!user.subscription.includes(req.params.id))
+  if (user.role !== "admin" && !user.subscription.some((courseId) => courseId.equals(req.params.id)))
     return res.status(400).json({
       message: "You have not subscribed to this course",
     });
 
-  res.json({ lectures });
+  res.json({
+    lectures: lectures.map((lecture) => {
+      const result = lecture.toObject();
+      result.video = signedVideoUrl(lecture, user._id);
+      return result;
+    }),
+  });
 });
 
 export const fetchLecture = TryCatch(async (req, res) => {
@@ -48,16 +63,43 @@ export const fetchLecture = TryCatch(async (req, res) => {
   const user = await User.findById(req.user._id);
   if (!user) return res.status(401).json({ message: "Account not found" });
 
-  if (user.role === "admin") {
-    return res.json({ lecture });
-  }
-
-  if (!user.subscription.some((courseId) => courseId.equals(lecture.course)))
+  if (user.role !== "admin" && !user.subscription.some((courseId) => courseId.equals(lecture.course)))
     return res.status(400).json({
       message: "You have not subscribed to this course",
     });
 
-  res.json({ lecture });
+  const result = lecture.toObject();
+  result.video = signedVideoUrl(lecture, user._id);
+  res.json({ lecture: result });
+});
+
+export const fetchLectureMedia = TryCatch(async (req, res) => {
+  const { token } = req.query;
+  if (typeof token !== "string" || !token)
+    return res.status(401).json({ message: "A valid video access token is required" });
+
+  let payload;
+  try {
+    payload = jwt.verify(token, process.env.Jwt_Sec);
+  } catch {
+    return res.status(401).json({ message: "Video access link expired or invalid" });
+  }
+  if (payload.purpose !== "lecture-media" || payload.lectureId !== req.params.id)
+    return res.status(401).json({ message: "Video access link is invalid" });
+
+  const [lecture, user] = await Promise.all([
+    Lecture.findById(payload.lectureId),
+    User.findById(payload.userId),
+  ]);
+  if (!lecture || !user) return res.status(404).json({ message: "Lecture not found" });
+  if (user.role !== "admin" && !user.subscription.some((courseId) => courseId.equals(lecture.course)))
+    return res.status(403).json({ message: "You do not have access to this lesson" });
+
+  const videoPath = path.join(uploadsDirectory, path.basename(lecture.video));
+  res.set("Cache-Control", "private, no-store");
+  res.sendFile(videoPath, (error) => {
+    if (error && !res.headersSent) res.status(error.statusCode || 404).end();
+  });
 });
 
 export const getMyCourses = TryCatch(async (req, res) => {
@@ -179,18 +221,13 @@ export const addProgress = TryCatch(async (req, res) => {
 
   if (!progress) return res.status(404).json({ message: "Course progress not found" });
 
-  if (progress.completedLectures.includes(lectureId)) {
-    return res.json({
-      message: "Progress recorded",
-    });
-  }
+  await Progress.updateOne(
+    { _id: progress._id },
+    { $addToSet: { completedLectures: lecture._id } }
+  );
 
-  progress.completedLectures.push(lectureId);
-
-  await progress.save();
-
-  res.status(201).json({
-    message: "new Progress added",
+  res.status(200).json({
+    message: "Progress recorded",
   });
 });
 
@@ -208,9 +245,10 @@ export const getYourProgress = TryCatch(async (req, res) => {
 
   if (!progress) return res.status(404).json({ message: "Course progress not found" });
 
-  const allLectures = (await Lecture.find({ course: req.query.course })).length;
-
-  const completedLectures = progress.completedLectures.length;
+  const lectureIds = await Lecture.find({ course: req.query.course }).distinct("_id");
+  const completedIds = new Set(progress.completedLectures.map((id) => id.toString()));
+  const allLectures = lectureIds.length;
+  const completedLectures = lectureIds.filter((id) => completedIds.has(id.toString())).length;
 
   const courseProgressPercentage = allLectures ? (completedLectures * 100) / allLectures : 0;
 
