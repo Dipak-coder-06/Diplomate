@@ -16,6 +16,7 @@ Full-stack learning platform for course discovery, video lessons, purchases, pro
 
 - [What you can do](#-what-you-can-do)
 - [How it fits together](#-how-it-fits-together)
+- [Developer guide](#-developer-guide)
 - [Get started](#-get-started)
 - [Configure your environment](#-configure-your-environment)
 - [Useful commands](#-useful-commands)
@@ -41,6 +42,10 @@ Full-stack learning platform for course discovery, video lessons, purchases, pro
            └── study chat ──────────────└─────────▶ OpenRouter (optional)
 
 **Stack:** React 18, Vite, Express 4, MongoDB/Mongoose, JWT, Multer, Razorpay, Nodemailer.
+
+## 📚 Developer guide
+
+For a deeper explanation of user roles, database models, authentication and authorization, uploads, payments, progress tracking, and the study chatbot, see [notes.md](notes.md).
 
 ## 🚀 Get started
 

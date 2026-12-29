@@ -235,6 +235,7 @@ const Lecture = ({ user }) => {
                     <input
                       type="file"
                       placeholder="Choose video"
+                      accept=".mp4,.webm,video/mp4,video/webm"
                       onChange={changeVideoHandler}
                       required
                     />

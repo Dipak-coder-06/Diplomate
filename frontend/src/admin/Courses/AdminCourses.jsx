@@ -174,7 +174,7 @@ const AdminCourses = ({ user }) => {
                 <input
                   type="file"
                   id="image"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={changeImageHandler}
                   required
                 />

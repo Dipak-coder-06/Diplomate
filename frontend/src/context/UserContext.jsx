@@ -73,10 +73,18 @@ export const UserContextProvider = ({ children }) => {
   }
 
   async function fetchUser() {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setIsAuth(false);
+      setUser([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data } = await axios.get(`${server}/api/user/me`, {
         headers: {
-          token: localStorage.getItem("token"),
+          token,
         },
       });
 
@@ -84,9 +92,13 @@ export const UserContextProvider = ({ children }) => {
       setUser(data.user);
       setLoading(false);
     } catch (error) {
-      setIsAuth(false);
-      setUser([]);
-      if (localStorage.getItem("token")) localStorage.removeItem("token");
+      // Keep a valid session on temporary network/server errors. Only discard
+      // a token when the API explicitly rejects it.
+      if ([401, 403].includes(error.response?.status)) {
+        setIsAuth(false);
+        setUser([]);
+        localStorage.removeItem("token");
+      }
       setLoading(false);
     }
   }
