@@ -23,6 +23,14 @@ const schema = new mongoose.Schema(
       type: String,
       default: "user",
     },
+    roleChanges: [
+      {
+        from: { type: String, required: true },
+        to: { type: String, required: true },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+        changedAt: { type: Date, default: Date.now, required: true },
+      },
+    ],
     subscription: [
       {
         type: mongoose.Schema.Types.ObjectId,

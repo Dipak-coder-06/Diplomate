@@ -40,7 +40,7 @@ An admin can create courses, upload lessons, delete courses and lessons, and vie
 
 ### What a superadmin can do
 
-The role-change controller checks that req.user.mainrole equals superadmin. It then switches another user’s role between user and admin. It prevents an account from changing its own role.
+The role-change controller checks that req.user.mainrole equals superadmin. It then switches another user’s role between user and admin. It prevents an account from changing its own role. Each successful change is appended to that user's `roleChanges` history with the previous role, new role, acting user's ID, and timestamp.
 
 **Important:** registering a user does not create a superadmin. Both role fields default to user. A trusted operator must provision the first superadmin account through a controlled database/admin process. Do not expose this setup as a public registration option.
 
@@ -355,7 +355,7 @@ In Diplomate, the main role field is User.role:
 - user is a learner account.
 - admin can use course and platform management endpoints.
 
-There is also User.mainrole. The special value superadmin is checked only for changing another user’s role. It is separate from the normal admin role.
+There is also User.mainrole. The special value superadmin is checked only for changing another user’s role. It is separate from the normal admin role. Successful role changes are recorded in the target user's `roleChanges` history.
 
 ### Authentication and authorization are different
 
@@ -379,6 +379,8 @@ The middleware is in **server/middlewares/isAuth.js**:
 3. It loads the user record from MongoDB and attaches it to req.user.
 4. If any of those checks fail, the controller is not called.
 5. isAdmin then checks req.user.role. If the value is not admin, it rejects the request; otherwise it calls next() so the next middleware or controller can run.
+
+The current app has two practical role levels, so direct role checks remain simple. If roles or product actions grow, move checks behind named permissions (for example, `course:manage` and `users:change-role`) and map roles to those permissions centrally. Resource ownership and subscription checks should remain separate because they depend on the specific record.
 
 The admin router composes the checks like this:
 
@@ -406,9 +408,9 @@ Examples:
 - A valid learner token sent to an admin-only route should get 403 because the account is authenticated but lacks the admin role.
 - A valid learner token trying to read another course’s lessons should get 403 because the account lacks access to that course.
 
-**Current project detail:** isAuth returns 403 when no token is supplied, but returns 401 for an invalid or expired token. The no-token case is better represented by 401; this is a small HTTP status-code inconsistency. isAdmin correctly returns 403 for a signed-in account whose role is not admin.
+**Current project detail:** isAuth returns 401 when a token is missing, invalid, expired, or belongs to a deleted account. isAdmin returns 403 for a signed-in account whose role is not admin. The project uses 403 for authenticated-but-disallowed actions, including resource access failures.
 
-Also, the middleware catches all errors from token verification and the user lookup and reports them as an invalid token. In a more refined implementation, a temporary MongoDB/database failure should be reported as a server error, not as a login failure.
+JWT verification failures return 401. Errors while looking up the user are passed to the server error handler, so a temporary database failure is not mislabeled as an invalid login.
 
 ### What “ownership check” means
 

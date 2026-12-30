@@ -154,7 +154,9 @@ export const updateRole = TryCatch(async (req, res) => {
   if (user._id.equals(req.user._id)) return res.status(400).json({ message: "You cannot change your own role" });
 
   if (user.role === "user") {
+    const previousRole = user.role;
     user.role = "admin";
+    user.roleChanges.push({ from: previousRole, to: user.role, changedBy: req.user._id });
     await user.save();
 
     return res.status(200).json({
@@ -163,7 +165,9 @@ export const updateRole = TryCatch(async (req, res) => {
   }
 
   if (user.role === "admin") {
+    const previousRole = user.role;
     user.role = "user";
+    user.roleChanges.push({ from: previousRole, to: user.role, changedBy: req.user._id });
     await user.save();
 
     return res.status(200).json({

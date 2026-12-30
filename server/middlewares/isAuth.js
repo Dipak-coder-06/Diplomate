@@ -2,30 +2,31 @@ import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
 
 export const isAuth = async (req, res, next) => {
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, "") || req.headers.token;
+
+  if (!token)
+    return res.status(401).json({ message: "Please log in" });
+
+  let decodedData;
   try {
-    const token = req.headers.authorization?.replace(/^Bearer\s+/i, "") || req.headers.token;
-
-    if (!token)
-      return res.status(403).json({
-        message: "Please Login",
-      });
-
-    const decodedData = jwt.verify(token, process.env.Jwt_Sec);
-
-    req.user = await User.findById(decodedData._id);
-    if (!req.user) return res.status(401).json({ message: "Account not found" });
-
-    next();
+    decodedData = jwt.verify(token, process.env.Jwt_Sec);
   } catch (error) {
-    res.status(401).json({
-      message: "Invalid or expired login token",
-    });
+    return res.status(401).json({ message: "Invalid or expired login token" });
   }
+
+  try {
+    req.user = await User.findById(decodedData._id);
+  } catch (error) {
+    return next(error);
+  }
+
+  if (!req.user) return res.status(401).json({ message: "Account not found" });
+  return next();
 };
 
 export const isAdmin = (req, res, next) => {
   try {
-    if (req.user.role !== "admin")
+    if (!req.user || req.user.role !== "admin")
       return res.status(403).json({
         message: "You are not admin",
       });
